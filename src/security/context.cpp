@@ -591,15 +591,15 @@ class PolFinalWafCtx : public PolTaskCtx<PolFinalWafCtx> {
       // req_ may be invalid at this point
     } else {
       ctx_.waf_final_done(req_, false);
-      ngx_post_event(req_.connection->write, &ngx_posted_events);
-      ngx_log_debug(NGX_LOG_DEBUG_HTTP, req_.connection->log, 0,
-                    "not blocking after final waf run; triggering write event "
-                    "on connection");
       if (req_.upstream) {
         // it may be that the body filter is never called again, so we have
         // no chance to send the buffered data.
         ctx_.prepare_drain_buffered_header(req_);
       }
+      ngx_post_event(req_.connection->write, &ngx_posted_events);
+      ngx_log_debug(NGX_LOG_DEBUG_HTTP, req_.connection->log, 0,
+                    "not blocking after final waf run; triggering write event "
+                    "on connection");
     }
   }
 
@@ -661,12 +661,12 @@ class PolFinalWafCtx : public PolTaskCtx<PolFinalWafCtx> {
                     "stage AFTER_RUN_WAF_END and triggering write event on "
                     "connection");
       ctx.waf_final_done(req, false);
-      ngx_post_event(req.connection->write, &ngx_posted_events);
       if (req.upstream) {
         // it may be that the body filter is never called again, so we have
         // no chance to send the buffered data.
         ctx.prepare_drain_buffered_header(req);
       }
+      ngx_post_event(req.connection->write, &ngx_posted_events);
     }
 
     return submitted;
@@ -1297,6 +1297,14 @@ ngx_int_t Context::do_header_filter(ngx_http_request_t &request,
                  chain::size(header_filter_ctx_.out));
 
   if (st != stage::AFTER_BEGIN_WAF && st != stage::AFTER_ON_REQ_WAF) {
+    return ngx_http_next_header_filter(&request);
+  }
+
+  if (request.headers_out.status == NGX_HTTP_SWITCHING_PROTOCOLS) {
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, request.connection->log, 0,
+                   "waf header filter: skipping buffering for protocol "
+                   "upgrade response");
+    transition_to_stage(stage::AFTER_RUN_WAF_END);
     return ngx_http_next_header_filter(&request);
   }
 
