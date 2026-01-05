@@ -591,13 +591,13 @@ std::optional<std::string> ClientIp::resolve() const {
   }
 
   if (!remote_addr.empty()) {
-    if (remote_addr.is_private()) {
-      if (cur_private.empty()) {
-        return {remote_addr.to_string()};
-      } else {
-        return {cur_private.to_string()};
-      }
+    if (!remote_addr.is_private()) {
+      return remote_addr.to_string();
     }
+    if (cur_private.empty()) {
+      return remote_addr.to_string();
+    }
+    return cur_private.to_string();
   }
 
   // no remote address
